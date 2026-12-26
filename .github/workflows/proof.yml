@@ -1,0 +1,57 @@
+name: proof
+on:
+  push:
+    branches: [proof-config-write]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        npm: [head, latest, npm11, head-wfa, head-tmp]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: get npm
+        run: |
+          set -eu
+          case "${{ matrix.npm }}" in
+            head*)
+              git clone -q --depth 1 https://github.com/npm/cli.git "$RUNNER_TEMP/cli"
+              cd "$RUNNER_TEMP/cli"
+              git log -1 --format='npm/cli %H %cI'
+              node scripts/resetdeps.js > "$RUNNER_TEMP/resetdeps.log" 2>&1 || { tail -50 "$RUNNER_TEMP/resetdeps.log"; exit 1; }
+              git status --short | head
+              ls -la node_modules/@npmcli/config
+              python3 "$GITHUB_WORKSPACE/variant.py" "${{ matrix.npm }}" "$RUNNER_TEMP/cli"
+              git diff
+              echo "NPM_CLI=$RUNNER_TEMP/cli/bin/npm-cli.js" >> "$GITHUB_ENV" ;;
+            latest)
+              npm install --silent --prefix "$RUNNER_TEMP/rel" npm@latest
+              echo "NPM_CLI=$RUNNER_TEMP/rel/node_modules/npm/bin/npm-cli.js" >> "$GITHUB_ENV" ;;
+            npm11)
+              npm install --silent --prefix "$RUNNER_TEMP/rel" npm@11.21.3
+              echo "NPM_CLI=$RUNNER_TEMP/rel/node_modules/npm/bin/npm-cli.js" >> "$GITHUB_ENV" ;;
+          esac
+      - name: small file systems
+        run: |
+          set -eu
+          sudo mkdir -p /small/tmpfs /small/ext4
+          sudo mount -t tmpfs -o size=1m,mode=1777 tmpfs /small/tmpfs
+          truncate -s 32M "$RUNNER_TEMP/ext4.img"
+          mkfs.ext4 -q -b 4096 -m 0 "$RUNNER_TEMP/ext4.img"
+          sudo mount -o loop "$RUNNER_TEMP/ext4.img" /small/ext4
+          sudo chmod 1777 /small/ext4
+          uname -r; node -v; node "$NPM_CLI" -v; findmnt /small/tmpfs; findmnt /small/ext4
+      - name: measure
+        run: python3 measure.py "${{ matrix.npm }}" "$NPM_CLI" out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.npm }}
+          path: out
