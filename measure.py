@@ -16,7 +16,8 @@ def npmrc(size):
     i = 0
     while len(s) < size - 60:
         s += '@scope%03d:registry=https://npm%03d.example.com/\n' % (i, i); i += 1
-    return s + '; ' + 'x' * (size - len(s) - 3) + '\n'
+    tail = '@pad:registry=https://npm.example.com/'
+    return s + tail + 'x' * (size - len(s) - len(tail) - 1) + '\n'
 def pkgjson(size):
     d = {'name': 'demo', 'version': '1.0.0', 'description': '', 'main': 'index.js', 'scripts': {'start': 'node index.js'}, 'keywords': [], 'author': '', 'license': 'ISC'}
     d['description'] = 'x' * (size - len(json.dumps(d, indent=2)) - 1)

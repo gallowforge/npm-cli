@@ -50,6 +50,8 @@ jobs:
           uname -r; node -v; node "$NPM_CLI" -v; findmnt /small/tmpfs; findmnt /small/ext4
       - name: measure
         run: python3 measure.py "${{ matrix.npm }}" "$NPM_CLI" out
+      - name: the steps of the issue
+        run: mkdir -p out; bash repro.sh 2>&1 | tee out/repro.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with:
